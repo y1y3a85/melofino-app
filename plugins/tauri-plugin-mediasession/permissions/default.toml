@@ -1,0 +1,7 @@
+[default]
+description = "Default permissions for the media session plugin"
+permissions = [
+  "allow-update-metadata",
+  "allow-set-action-handler",
+  "allow-set-playback-state"
+]
