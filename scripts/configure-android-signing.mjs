@@ -35,6 +35,13 @@ if (!source.includes("buildTypes {")) {
 }
 
 source = source.replace("buildTypes {", signingConfigs + "\n    buildTypes {");
-source = source.replace(/release\s*\{/, (match) => match + releaseBlock);
+
+// Tauri writes the release block as getByName("release") { ... }; a bare release { } is the fallback.
+const namedRelease = /getByName\(\s*"release"\s*\)\s*\{/;
+if (namedRelease.test(source)) {
+  source = source.replace(namedRelease, (match) => match + releaseBlock);
+} else {
+  source = source.replace(/\brelease\s*\{/, (match) => match + releaseBlock);
+}
 writeFileSync(gradlePath, source);
 console.log("Release signing configured.");

@@ -131,24 +131,36 @@ jobs:
       - name: Scaffold Android project
         run: npx tauri android init --ci
 
-      - name: Decode keystore
+      # Android refuses to install an unsigned APK, so the build is always signed:
+      # with your keystore when KEYSTORE_BASE64 is set, otherwise with a generated one.
+      - name: Prepare release signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > android-release.keystore
-            echo "KEYSTORE_PATH=$PWD/android-release.keystore" >> "$GITHUB_ENV"
-            echo "Keystore decoded — release builds will be signed."
-          else
-            echo "KEYSTORE_BASE64 is not set — building an unsigned APK."
-          fi
-
-      - name: Configure release signing
-        if: env.KEYSTORE_PATH != ''
-        env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          STORE_PASS="${KEYSTORE_PASSWORD:-android}"
+          ALIAS="${KEY_ALIAS:-upload}"
+          KEY_PASS="${KEY_PASSWORD:-$STORE_PASS}"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$PWD/android-release.keystore"
+            echo "Signing with the keystore from KEYSTORE_BASE64."
+          else
+            keytool -genkeypair -v -keystore "$PWD/android-release.keystore" \
+              -storepass "$STORE_PASS" -keypass "$KEY_PASS" -alias "$ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=App, OU=Mobile, O=App, L=City, S=State, C=US"
+            echo "No KEYSTORE_BASE64 — generated a signing key so the APK installs."
+          fi
+          {
+            echo "KEYSTORE_PATH=$PWD/android-release.keystore"
+            echo "KEYSTORE_PASSWORD=$STORE_PASS"
+            echo "KEY_ALIAS=$ALIAS"
+            echo "KEY_PASSWORD=$KEY_PASS"
+          } >> "$GITHUB_ENV"
+
+      - name: Configure release signing
         run: node scripts/configure-android-signing.mjs
 
       # Installable file: sideload it or share the APK directly.
