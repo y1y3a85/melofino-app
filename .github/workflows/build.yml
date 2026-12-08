@@ -53,11 +53,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
-            patchelf libgtk-3-dev libayatana-appindicator3-dev
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf libgtk-3-dev libssl-dev
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Generate app icons
+        run: |
+          node scripts/make-icons.mjs
+          npx tauri icon src-tauri/icons/icon-source.png
 
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -88,7 +93,13 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
+      # The ubuntu runner already ships the Android SDK and NDK — only the paths need exporting.
+      - name: Configure Android SDK
+        run: |
+          if [ -z "$ANDROID_NDK_HOME" ]; then
+            ANDROID_NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
+          fi
+          echo "NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -100,6 +111,11 @@ jobs:
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Generate app icons
+        run: |
+          node scripts/make-icons.mjs
+          npx tauri icon src-tauri/icons/icon-source.png
 
       - name: Scaffold Android project
         run: npx tauri android init --ci
@@ -125,8 +141,6 @@ jobs:
         run: node scripts/configure-android-signing.mjs
 
       - name: Build APK
-        env:
-          NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
         run: npx tauri android build --apk
 
       - uses: actions/upload-artifact@v4
@@ -155,6 +169,11 @@ jobs:
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Generate app icons
+        run: |
+          node scripts/make-icons.mjs
+          npx tauri icon src-tauri/icons/icon-source.png
 
       - name: Scaffold iOS project
         run: npx tauri ios init --ci
