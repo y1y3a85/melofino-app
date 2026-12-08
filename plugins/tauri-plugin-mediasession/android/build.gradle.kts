@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.web2app.mediasession"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 24
