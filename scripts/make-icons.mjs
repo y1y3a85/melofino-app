@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 
 const SIZE = 1024;
-const ICON_URL = "https://base44.app/api/apps/6b17a7f19f8dc7af5bf25f78/files/mp/public/6b17a7f19f8dc7af5bf25f78/d3af758c3d242eb7f834d9bc82da42ca_IMG_20261208_000918_381.png";
+const ICON_URL = "https://base44.app/api/apps/6b17a7f19f8dc7af5bf25f78/files/mp/public/6b17a7f19f8dc7af5bf25f78/b365e29918e971d8c6e4ac4cbd590bd5_IMG_20261208_000918_381.png";
 const ACCENT = "#d4af35";
 const BACKGROUND = "#0b0f16";
 

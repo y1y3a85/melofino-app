@@ -1,7 +1,19 @@
 # Melofino
 
-A native shell around <https://melofino.com/>, built with Tauri v2. One push builds Windows, macOS,
-Linux, Android and iOS.
+A native shell around <https://melofino.com/>, built with Tauri v2. One push builds the platforms you
+picked in the builder — Windows, macOS, Linux, Android and iOS are all available.
+
+## What each platform produces
+
+| Platform | Installable | Ready to publish |
+| --- | --- | --- |
+| Windows | `.msi` / `.exe` installer | portable `.exe` |
+| macOS | `.dmg` | `.app` bundle (universal) |
+| Linux | `.deb`, `.AppImage`, `.rpm` | same files |
+| Android | `.apk` (sideload) | `.aab` (Google Play) |
+| iOS | simulator `.app` | signed `.ipa` (App Store Connect) |
+
+Every file is uploaded as a workflow artifact: **Actions -> the run -> Artifacts**.
 
 ## What is in here
 
@@ -83,8 +95,8 @@ green while you set signing up.
 
 The iOS job compiles the app for the simulator without signing, which proves the project builds.
 For a distributable `.ipa`, add `APPLE_CERTIFICATE_BASE64`, `APPLE_CERTIFICATE_PASSWORD`,
-`APPLE_TEAM_ID` and `APPLE_PROVISIONING_PROFILE_BASE64` as secrets and enable the signing step
-described in the workflow comments.
+`APPLE_TEAM_ID` and `APPLE_PROVISIONING_PROFILE_BASE64` as repository secrets — the workflow then
+imports them and uploads a signed `.ipa`.
 
 ## Local development
 

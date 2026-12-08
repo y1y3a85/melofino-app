@@ -68,12 +68,27 @@ jobs:
         with:
           args: ${{ matrix.args }}
 
+      # Installable files: what a user downloads and runs to install the app.
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}-build
+          name: ${{ matrix.artifact }}-installer
           path: |
-            src-tauri/target/**/release/bundle/**
+            src-tauri/target/**/release/bundle/msi/*.msi
+            src-tauri/target/**/release/bundle/nsis/*.exe
+            src-tauri/target/**/release/bundle/dmg/*.dmg
+            src-tauri/target/**/release/bundle/macos/*.app
+            src-tauri/target/**/release/bundle/deb/*.deb
+            src-tauri/target/**/release/bundle/rpm/*.rpm
+            src-tauri/target/**/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+
+      # Portable file: the bare executable, no installer involved.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}-portable
+          path: |
             src-tauri/target/**/release/*.exe
+            src-tauri/target/**/release/melofino_app
           if-no-files-found: warn
 
   android:
@@ -136,20 +151,34 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: node scripts/configure-android-signing.mjs
 
+      # Installable file: sideload it or share the APK directly.
       - name: Build APK
         run: npx tauri android build --apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: android-build
-          path: |
-            src-tauri/gen/android/app/build/outputs/**/*.apk
-            src-tauri/gen/android/app/build/outputs/**/*.aab
+          name: android-apk
+          path: src-tauri/gen/android/app/build/outputs/**/*.apk
+          if-no-files-found: warn
+
+      # Release file: upload this bundle to Google Play.
+      - name: Build Play Store bundle
+        run: npx tauri android build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-aab
+          path: src-tauri/gen/android/app/build/outputs/**/*.aab
           if-no-files-found: warn
 
   ios:
     name: iOS
     runs-on: macos-latest
+    env:
+      APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
 
@@ -172,17 +201,41 @@ jobs:
       - name: Scaffold iOS project
         run: npx tauri ios init --ci
 
-      # Unsigned simulator build: proves the project compiles without an Apple certificate.
-      # It has to go through the Tauri CLI: the Xcode "Build Rust Code" phase reads the options
-      # that `tauri ios build` writes, so calling xcodebuild directly fails.
-      # For a distributable .ipa, add APPLE_CERTIFICATE_BASE64, APPLE_CERTIFICATE_PASSWORD,
-      # APPLE_TEAM_ID and APPLE_PROVISIONING_PROFILE_BASE64 as secrets and build with
-      #   npx tauri ios build --export-method app-store-connect
-      - name: Build for simulator
+      # Always built: proves the project compiles without an Apple certificate.
+      # It has to go through the Tauri CLI — the Xcode "Build Rust Code" phase reads the
+      # options that `tauri ios build` writes, so calling xcodebuild directly fails.
+      - name: Build simulator app
         run: npx tauri ios build --target aarch64-sim
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ios-simulator-build
+          name: ios-simulator
           path: src-tauri/gen/apple/build/**/*.app
+          if-no-files-found: warn
+
+      - name: Import Apple signing assets
+        if: env.APPLE_CERTIFICATE_BASE64 != ''
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/app-signing.keychain-db"
+          echo -n "$APPLE_CERTIFICATE_BASE64" | base64 --decode -o "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p actions "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p actions "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k actions "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo -n "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode -o "$RUNNER_TEMP/profile.mobileprovision"
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/"
+
+      # Release file: the signed .ipa you upload to App Store Connect.
+      - name: Build App Store IPA
+        if: env.APPLE_CERTIFICATE_BASE64 != ''
+        run: npx tauri ios build --export-method app-store-connect
+
+      - uses: actions/upload-artifact@v4
+        if: env.APPLE_CERTIFICATE_BASE64 != ''
+        with:
+          name: ios-ipa
+          path: src-tauri/gen/apple/build/**/*.ipa
           if-no-files-found: warn
