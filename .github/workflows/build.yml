@@ -60,9 +60,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Generate app icons
-        run: |
-          node scripts/make-icons.mjs
-          npx tauri icon src-tauri/icons/icon-source.png
+        run: node scripts/make-icons.mjs
 
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -113,9 +111,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Generate app icons
-        run: |
-          node scripts/make-icons.mjs
-          npx tauri icon src-tauri/icons/icon-source.png
+        run: node scripts/make-icons.mjs
 
       - name: Scaffold Android project
         run: npx tauri android init --ci
@@ -171,9 +167,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Generate app icons
-        run: |
-          node scripts/make-icons.mjs
-          npx tauri icon src-tauri/icons/icon-source.png
+        run: node scripts/make-icons.mjs
 
       - name: Scaffold iOS project
         run: npx tauri ios init --ci

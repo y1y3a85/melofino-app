@@ -1,10 +1,13 @@
 // Writes src-tauri/icons/icon-source.png, then `tauri icon` derives every platform size.
-// Uses the icon URL you configured, or a placeholder drawn from your theme colors.
+// Downloads your icon (or draws a placeholder from your theme colors), keeps the source in
+// its real format, then lets 'tauri icon' derive every platform size. An upload named .png
+// that is actually a JPEG would otherwise be handed to the PNG decoder and fail.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 
 const SIZE = 1024;
-const ICON_URL = "https://base44.app/api/apps/6b17a7f19f8dc7af5bf25f78/files/mp/public/6b17a7f19f8dc7af5bf25f78/a183c2c3910be3bd562b212337c799ab_IMG_20261208_000918_381.png";
+const ICON_URL = "https://base44.app/api/apps/6b17a7f19f8dc7af5bf25f78/files/mp/public/6b17a7f19f8dc7af5bf25f78/92d3d0200cfd2d21a9209269f8974d3a_IMG_20261208_000918_381.png";
 const ACCENT = "#d4af35";
 const BACKGROUND = "#0b0f16";
 
@@ -40,7 +43,7 @@ function chunk(type, data) {
 }
 
 function encodePng(width, height, pixel) {
-  const raw = Buffer.alloc((width * 3 + 1) * height);
+  const raw = Buffer.alloc((width * 4 + 1) * height);
   let offset = 0;
   for (let y = 0; y < height; y += 1) {
     raw[offset] = 0;
@@ -50,14 +53,15 @@ function encodePng(width, height, pixel) {
       raw[offset] = rgb[0];
       raw[offset + 1] = rgb[1];
       raw[offset + 2] = rgb[2];
-      offset += 3;
+      raw[offset + 3] = 255;
+      offset += 4;
     }
   }
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
   header[8] = 8;
-  header[9] = 2;
+  header[9] = 6;
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
@@ -78,17 +82,40 @@ function placeholderPixel(x, y) {
   return [0, 1, 2].map((i) => Math.round(background[i] + (accent[i] - background[i]) * blend));
 }
 
-mkdirSync("src-tauri/icons", { recursive: true });
-const target = "src-tauri/icons/icon-source.png";
+function detectFormat(buffer) {
+  if (buffer.length > 8 && buffer[0] === 0x89 && buffer[1] === 0x50) return "png";
+  if (buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8) return "jpg";
+  if (buffer.length > 4 && buffer[0] === 0x47 && buffer[1] === 0x49) return "gif";
+  return null;
+}
 
-let downloaded = false;
+function generate(source) {
+  try {
+    execFileSync("npx", ["tauri", "icon", source], { stdio: "inherit", shell: true });
+    return true;
+  } catch (error) {
+    console.warn("Icon generation failed for " + source + ".");
+    return false;
+  }
+}
+
+mkdirSync("src-tauri/icons", { recursive: true });
+
+let bytes = null;
+let format = null;
+
 if (ICON_URL) {
   try {
     const response = await fetch(ICON_URL);
     if (response.ok) {
-      writeFileSync(target, Buffer.from(await response.arrayBuffer()));
-      downloaded = true;
-      console.log("Using the icon from ICON_URL.");
+      const downloaded = Buffer.from(await response.arrayBuffer());
+      format = detectFormat(downloaded);
+      if (format) {
+        bytes = downloaded;
+        console.log("Using the icon from ICON_URL (" + format + ").");
+      } else {
+        console.warn("ICON_URL did not return a PNG, JPEG or GIF — using a placeholder.");
+      }
     } else {
       console.warn("Icon download failed with status " + response.status + ".");
     }
@@ -97,7 +124,14 @@ if (ICON_URL) {
   }
 }
 
-if (!downloaded) {
-  writeFileSync(target, encodePng(SIZE, SIZE, placeholderPixel));
-  console.log("Generated a placeholder icon from your theme colors.");
+if (bytes) {
+  const source = "src-tauri/icons/icon-source." + format;
+  writeFileSync(source, bytes);
+  if (generate(source)) process.exit(0);
+  console.warn("Falling back to a placeholder icon.");
 }
+
+const placeholder = "src-tauri/icons/icon-source.png";
+writeFileSync(placeholder, encodePng(SIZE, SIZE, placeholderPixel));
+console.log("Generated a placeholder icon from your theme colors.");
+generate(placeholder);
