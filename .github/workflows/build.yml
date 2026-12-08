@@ -146,6 +146,7 @@ jobs:
         with:
           path: android-release.keystore
           key: android-keystore-${{ github.repository }}-v1
+          restore-keys: android-keystore-${{ github.repository }}-
 
       - name: Prepare release signing
         env:
@@ -200,6 +201,19 @@ jobs:
           name: android-apk
           path: dist/android/app-release.apk
           if-no-files-found: error
+
+      # A release is what the phone installs from: an artifact downloads as a .zip that Android
+      # refuses to open, so the APK is attached to a release instead for a direct download link.
+      - name: Publish the APK for direct download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="android-build-${{ github.run_number }}"
+          NOTES="Download app-release.apk and open it on your phone. If Android says \"App not installed\", uninstall the previous version of the app first."
+          gh release create "$TAG" dist/android/app-release.apk \
+            --title "Android build #${{ github.run_number }}" \
+            --notes "$NOTES" \
+            --latest || gh release upload "$TAG" dist/android/app-release.apk --clobber
 
       # Release file: upload this bundle to Google Play.
       - name: Build Play Store bundle

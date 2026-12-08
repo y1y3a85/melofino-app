@@ -5,9 +5,10 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
+import sharp from "sharp";
 
 const SIZE = 1024;
-const ICON_URL = "https://base44.app/api/apps/6b17a7f19f8dc7af5bf25f78/files/mp/public/6b17a7f19f8dc7af5bf25f78/af1046bd4ea5ae86a8977a0baf8c1997_IMG_20261208_000918_381.png";
+const ICON_URL = "https://base44.app/api/apps/6b17a7f19f8dc7af5bf25f78/files/mp/public/6b17a7f19f8dc7af5bf25f78/09df778a6bd8dd3e8aa7d92b09e281c6_IMG_20261208_000918_381.png";
 const ACCENT = "#d4af35";
 const BACKGROUND = "#0b0f16";
 
@@ -125,6 +126,33 @@ if (ICON_URL) {
 }
 
 if (bytes) {
+  // Android launchers mask the icon with a circle or a squircle, so a full-bleed logo loses its
+  // edges. The artwork is placed inside the safe area of a square canvas instead, on the app's
+  // background color, and that canvas is what every platform size is derived from.
+  try {
+    const art = await sharp(bytes)
+      .resize(Math.round(SIZE * 0.66), Math.round(SIZE * 0.66), {
+        fit: "inside",
+        withoutEnlargement: false,
+      })
+      .png()
+      .toBuffer();
+    bytes = await sharp({
+      create: {
+        width: SIZE,
+        height: SIZE,
+        channels: 4,
+        background: { r: background[0], g: background[1], b: background[2], alpha: 1 },
+      },
+    })
+      .composite([{ input: art, gravity: "center" }])
+      .png()
+      .toBuffer();
+    format = "png";
+  } catch (error) {
+    console.warn("Could not fit the icon into the safe area: " + error.message);
+  }
+
   const source = "src-tauri/icons/icon-source." + format;
   writeFileSync(source, bytes);
   if (generate(source)) process.exit(0);
