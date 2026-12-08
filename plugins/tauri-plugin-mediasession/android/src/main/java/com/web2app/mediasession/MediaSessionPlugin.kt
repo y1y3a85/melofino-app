@@ -20,6 +20,7 @@ import android.support.v4.media.session.PlaybackStateCompat
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.core.app.NotificationCompat
 import androidx.media.app.NotificationCompat.MediaStyle
@@ -28,6 +29,7 @@ import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.Plugin
+import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
 
@@ -298,6 +300,60 @@ class MediaSessionPlugin(private val activity: android.app.Activity) : Plugin(ac
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }
 
+    private fun siteReferer(): String {
+        val webView = findWebView(activity.window.decorView)
+        return try {
+            webView?.url ?: ""
+        } catch (error: Exception) {
+            ""
+        }
+    }
+
+    // Covers are usually served from a CDN that refuses requests without a browser User-Agent, the
+    // page's Referer or the page's cookies — so the download carries all three.
+    private fun download(url: String): Bitmap? {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 8000
+        connection.readTimeout = 8000
+        connection.setRequestProperty(
+            "User-Agent",
+            "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/120.0.0.0 Mobile Safari/537.36"
+        )
+        val referer = siteReferer()
+        if (referer.isNotEmpty()) {
+            connection.setRequestProperty("Referer", referer)
+        }
+        try {
+            val cookie = CookieManager.getInstance().getCookie(url)
+            if (!cookie.isNullOrEmpty()) {
+                connection.setRequestProperty("Cookie", cookie)
+            }
+        } catch (error: Exception) {
+            /* cookies are optional */
+        }
+        connection.connect()
+        val stream = connection.inputStream
+        val decoded = BitmapFactory.decodeStream(stream)
+        stream.close()
+        connection.disconnect()
+        return decoded
+    }
+
+    // A square crop keeps the cover from being stretched in the notification, and a downscale keeps a
+    // full-size photo from being refused by the notification service.
+    private fun square(bitmap: Bitmap): Bitmap {
+        val side = minOf(bitmap.width, bitmap.height)
+        val cropped = Bitmap.createBitmap(
+            bitmap,
+            (bitmap.width - side) / 2,
+            (bitmap.height - side) / 2,
+            side,
+            side
+        )
+        return if (side <= 512) cropped else Bitmap.createScaledBitmap(cropped, 512, 512, true)
+    }
+
     // The cover has to be fetched off the main thread, and the notification is re-rendered once
     // it arrives — otherwise the shade shows the track without its artwork.
     private fun loadArtwork(url: String) {
@@ -306,17 +362,14 @@ class MediaSessionPlugin(private val activity: android.app.Activity) : Plugin(ac
                 if (url.startsWith("data:")) {
                     decodeDataUrl(url)
                 } else {
-                    val stream = URL(url).openStream()
-                    val decoded = BitmapFactory.decodeStream(stream)
-                    stream.close()
-                    decoded
+                    download(url)
                 }
             } catch (error: Exception) {
                 null
             }
             if (artworkUrl != url) return@thread
-            artwork = bitmap
-            if (bitmap != null) {
+            artwork = bitmap?.let { square(it) }
+            if (artwork != null) {
                 applyMetadata()
                 activity.runOnUiThread { renderNotification() }
             }

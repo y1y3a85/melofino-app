@@ -99,19 +99,57 @@
       };
     }
 
-    // The native side cannot fetch a blob: URL, so the bytes are handed over as a data URL.
+    // The cover is fetched by the page itself and handed over as a data URL: a blob: URL cannot be
+    // read by the native side at all, and a plain URL often fails there because the CDN refuses
+    // requests without the page's cookies or Referer. If the page cannot read it either, the URL is
+    // passed on unchanged and the native side downloads it itself.
+    var MAX_ARTWORK_BYTES = 1500000;
+
     function withArtwork(meta, done) {
       var url = meta.artwork;
-      if (!url || url.indexOf("blob:") !== 0) return done(url);
+      if (!url) return done("");
       fetch(url)
-        .then(function (response) { return response.blob(); })
+        .then(function (response) {
+          return response.ok ? response.blob() : null;
+        })
         .then(function (blob) {
+          if (!blob || !blob.size || blob.size > MAX_ARTWORK_BYTES) return done(url);
+          // Normalised to a square 512px JPEG: a cover in a format or size the phone does not
+          // accept is the usual reason the notification shows no artwork at all.
           var reader = new FileReader();
-          reader.onload = function () { done(String(reader.result || "")); };
-          reader.onerror = function () { done(""); };
+          reader.onload = function () {
+            var image = new Image();
+            image.onload = function () {
+              try {
+                var size = 512;
+                var canvas = document.createElement("canvas");
+                canvas.width = size;
+                canvas.height = size;
+                var context = canvas.getContext("2d");
+                var side = Math.min(image.width, image.height);
+                context.drawImage(
+                  image,
+                  (image.width - side) / 2,
+                  (image.height - side) / 2,
+                  side,
+                  side,
+                  0,
+                  0,
+                  size,
+                  size
+                );
+                done(canvas.toDataURL("image/jpeg", 0.9));
+              } catch (error) {
+                done(String(reader.result || url));
+              }
+            };
+            image.onerror = function () { done(String(reader.result || url)); };
+            image.src = String(reader.result || "");
+          };
+          reader.onerror = function () { done(url); };
           reader.readAsDataURL(blob);
         })
-        .catch(function () { done(""); });
+        .catch(function () { done(url); });
     }
 
     function pushMetadata(force) {
