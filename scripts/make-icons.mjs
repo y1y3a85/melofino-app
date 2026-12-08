@@ -8,7 +8,7 @@ import { deflateSync } from "node:zlib";
 import sharp from "sharp";
 
 const SIZE = 1024;
-const ICON_URL = "https://base44.app/api/apps/6b17a7f19f8dc7af5bf25f78/files/mp/public/6b17a7f19f8dc7af5bf25f78/09df778a6bd8dd3e8aa7d92b09e281c6_IMG_20261208_000918_381.png";
+const ICON_URL = "https://base44.app/api/apps/6b17a7f19f8dc7af5bf25f78/files/mp/public/6b17a7f19f8dc7af5bf25f78/1b8208b6b285e1dc5ca5037eba8cf979_IMG_20261208_000918_381.png";
 const ACCENT = "#d4af35";
 const BACKGROUND = "#0b0f16";
 

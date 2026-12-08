@@ -89,6 +89,26 @@ class MediaSessionPlugin(private val activity: android.app.Activity) : Plugin(ac
 
     init {
         instance = this
+        // Android 13+ silently drops every notification until this permission is granted, and a
+        // dialog that appears in the middle of playback is easy to miss — so ask on app start.
+        Handler(Looper.getMainLooper()).postDelayed({ requestNotificationPermission() }, 1500)
+        // One notification at launch proves the phone shows this app's notifications at all; it is
+        // replaced by the real playback one, and removed again if no track starts.
+        Handler(Looper.getMainLooper()).postDelayed({ showReadyNotification() }, 2500)
+    }
+
+    // Launch-time check: if this never appears, the block is the phone or the install, not the site.
+    private fun showReadyNotification() {
+        if (playing) return
+        ensureSession()
+        renderNotification()
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!playing) {
+                val manager =
+                    activity.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                manager.cancel(notificationId)
+            }
+        }, 12000)
     }
 
     private val sessionCallback = object : MediaSessionCompat.Callback() {
@@ -188,7 +208,7 @@ class MediaSessionPlugin(private val activity: android.app.Activity) : Plugin(ac
     // Android 13+ asks for notification permission the first time a track starts. The user may
     // allow it a moment later, so look again for a few seconds and then show the alert.
     private fun retryRender() {
-        if (permissionRetries >= 10) return
+        if (permissionRetries >= 30) return
         permissionRetries += 1
         Handler(Looper.getMainLooper()).postDelayed({
             if (canPostNotifications()) renderNotification() else retryRender()
@@ -226,6 +246,8 @@ class MediaSessionPlugin(private val activity: android.app.Activity) : Plugin(ac
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
             .setSilent(true)
+            .setOngoing(playing)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setShowWhen(false)
             .addAction(buildAction("previoustrack", "Previous", android.R.drawable.ic_media_previous))
             .addAction(toggle)

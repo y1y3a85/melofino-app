@@ -14,7 +14,8 @@
     "ended",
     "seeked",
     "loadedmetadata",
-    "durationchange"
+    "durationchange",
+    "timeupdate"
   ];
 
   // The native side is not necessarily ready when this script first runs, so keep trying
@@ -238,6 +239,9 @@
         pushMetadata(true);
         // Sites often update their title a moment after playback starts.
         setTimeout(function () { pushMetadata(true); }, 700);
+      } else if (!lastMeta) {
+        // The player was already running when the bridge installed, so no play event ever came.
+        pushMetadata(true);
       }
       pushState();
       if (element.paused) stopTicker();
@@ -289,25 +293,6 @@
       }
     }
 
-    function onMediaEvent(event) {
-      var element = event.target;
-      if (!element || !element.tagName) return;
-      var tag = String(element.tagName).toUpperCase();
-      if (tag !== "AUDIO" && tag !== "VIDEO") return;
-
-      media = element;
-      if (event.type === "play" || event.type === "playing" || event.type === "loadedmetadata") {
-        // A new track usually starts here, so read the page again for its title and cover.
-        lastMeta = "";
-        pushMetadata(true);
-        // Sites often update their title a moment after playback starts.
-        setTimeout(function () { pushMetadata(true); }, 700);
-      }
-      pushState();
-      if (element.paused) stopTicker();
-      else startTicker();
-    }
-
     // Players are sometimes embedded in a frame on the same domain; hook those too.
     function hookFrames() {
       hookWindow(window);
@@ -321,7 +306,44 @@
       }
     }
 
+    // Many players write the current track into the page title and nothing else, so follow it.
+    var titleObserver = null;
+    function watchTitle() {
+      if (titleObserver || !window.MutationObserver) return;
+      var node = document.querySelector("title");
+      if (!node) return;
+      titleObserver = new MutationObserver(function () {
+        // A title change with nothing playing is just page navigation, not a track.
+        if (!siteMetadata && (!media || media.paused)) return;
+        lastMeta = "";
+        pushMetadata(true);
+      });
+      titleObserver.observe(node, { childList: true, characterData: true, subtree: true });
+    }
+
+    // A player that was already running when the bridge installed fires no event at all, so look
+    // for its element directly and read the page again on every scan.
+    function findMedia() {
+      var found = document.querySelectorAll("audio, video");
+      if (!found.length) return;
+      var active = null;
+      for (var i = 0; i < found.length; i++) {
+        if (!found[i].paused) {
+          active = found[i];
+          break;
+        }
+      }
+      media = active || found[0];
+      // Nothing is playing yet: leave the notification alone until the site starts a track.
+      if (media.paused && !siteMetadata) return;
+      if (!lastMeta) pushMetadata(true);
+      pushState();
+      if (!media.paused) startTicker();
+    }
+
     hookFrames();
+    watchTitle();
+    findMedia();
     var scans = 0;
     var scanTimer = setInterval(function () {
       scans += 1;
@@ -330,6 +352,8 @@
         return;
       }
       hookFrames();
+      watchTitle();
+      findMedia();
     }, 1500);
 
     return true;
