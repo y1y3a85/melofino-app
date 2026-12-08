@@ -128,18 +128,7 @@ class MediaSessionPlugin(private val activity: android.app.Activity) : Plugin(ac
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val mediaAction = PlaybackStateCompat.Action(
-            when (action) {
-                "play" -> PlaybackStateCompat.ACTION_PLAY
-                "pause" -> PlaybackStateCompat.ACTION_PAUSE
-                "nexttrack" -> PlaybackStateCompat.ACTION_SKIP_TO_NEXT
-                "previoustrack" -> PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
-                else -> PlaybackStateCompat.ACTION_PLAY
-            },
-            title,
-            actionIcon(action)
-        )
-        return NotificationCompat.Action.Builder(mediaAction.icon, mediaAction.title, pending).build()
+        return NotificationCompat.Action.Builder(actionIcon(action), title, pending).build()
     }
 
     private fun renderNotification(title: String, artist: String, album: String) {
