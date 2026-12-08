@@ -30,14 +30,20 @@
     return best.src || "";
   }
 
+  var lastSent = "";
+
   function pushMetadata(value) {
     if (!value) return;
+    var artwork = largestArtwork(value.artwork);
+    var signature = [value.title || "", value.artist || "", value.album || "", artwork].join("|");
+    if (signature === lastSent) return;
+    lastSent = signature;
     invoke("update_metadata", {
       payload: {
         title: value.title || "",
         artist: value.artist || "",
         album: value.album || "",
-        artwork: largestArtwork(value.artwork)
+        artwork: artwork
       }
     });
   }

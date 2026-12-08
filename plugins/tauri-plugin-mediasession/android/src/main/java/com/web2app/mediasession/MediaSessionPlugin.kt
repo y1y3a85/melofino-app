@@ -1,15 +1,19 @@
 package com.web2app.mediasession
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -56,6 +60,7 @@ class MediaSessionPlugin(private val activity: android.app.Activity) : Plugin(ac
     private var session: MediaSessionCompat? = null
     private var artwork: Bitmap? = null
     private var enabledActions: Set<String> = emptySet()
+    private var permissionRetries = 0
 
     private val sessionCallback = object : MediaSessionCompat.Callback() {
         override fun onPlay() = forward("play")
@@ -131,12 +136,45 @@ class MediaSessionPlugin(private val activity: android.app.Activity) : Plugin(ac
         return NotificationCompat.Action.Builder(actionIcon(action), title, pending).build()
     }
 
+    private fun canPostNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        activity.runOnUiThread {
+            activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4821)
+        }
+    }
+
+    // Android 13+ asks for notification permission the first time a track starts. The user may
+    // allow it a moment later, so look again for a few seconds and then show the alert.
+    private fun retryRender(title: String, artist: String, album: String) {
+        if (permissionRetries >= 10) return
+        permissionRetries += 1
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (canPostNotifications()) renderNotification(title, artist, album)
+            else retryRender(title, artist, album)
+        }, 800)
+    }
+
     private fun renderNotification(title: String, artist: String, album: String) {
         val active = session ?: return
         ensureChannel()
 
+        if (!canPostNotifications()) {
+            requestNotificationPermission()
+            retryRender(title, artist, album)
+            return
+        }
+        permissionRetries = 0
+
         val builder = NotificationCompat.Builder(activity, channelId)
-            .setSmallIcon(activity.applicationInfo.icon)
+            // A framework drawable on purpose: the app's launcher icon is adaptive on API 26+,
+            // and the notification service rejects adaptive icons used as a small icon.
+            .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(title.ifEmpty { appLabel })
             .setContentText(artist.ifEmpty { album })
             .setSubText(album.ifEmpty { null })
@@ -162,7 +200,12 @@ class MediaSessionPlugin(private val activity: android.app.Activity) : Plugin(ac
         }
 
         val manager = activity.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(notificationId, builder.build())
+        try {
+            manager.notify(notificationId, builder.build())
+        } catch (error: Exception) {
+            // The system refused the alert (permission revoked, or an icon it does not accept);
+            // a media notification must never take the app down with it.
+        }
     }
 
     private fun loadArtwork(url: String) {
