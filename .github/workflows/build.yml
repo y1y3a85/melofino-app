@@ -1,0 +1,179 @@
+name: Build apps
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows
+            platform: windows-latest
+            args: ""
+            artifact: windows
+          - label: macOS
+            platform: macos-latest
+            args: "--target universal-apple-darwin"
+            artifact: macos
+          - label: Linux
+            platform: ubuntu-22.04
+            args: ""
+            artifact: linux
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+            patchelf libgtk-3-dev libayatana-appindicator3-dev
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: ${{ matrix.args }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}-build
+          path: |
+            src-tauri/target/**/release/bundle/**
+            src-tauri/target/**/release/*.exe
+          if-no-files-found: warn
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Scaffold Android project
+        run: npx tauri android init --ci
+
+      - name: Decode keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android-release.keystore
+            echo "KEYSTORE_PATH=$PWD/android-release.keystore" >> "$GITHUB_ENV"
+            echo "Keystore decoded — release builds will be signed."
+          else
+            echo "KEYSTORE_BASE64 is not set — building an unsigned APK."
+          fi
+
+      - name: Configure release signing
+        if: env.KEYSTORE_PATH != ''
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: node scripts/configure-android-signing.mjs
+
+      - name: Build APK
+        env:
+          NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+        run: npx tauri android build --apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-build
+          path: |
+            src-tauri/gen/android/app/build/outputs/**/*.apk
+            src-tauri/gen/android/app/build/outputs/**/*.aab
+          if-no-files-found: warn
+
+  ios:
+    name: iOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Scaffold iOS project
+        run: npx tauri ios init --ci
+
+      # Unsigned simulator build: proves the project compiles without an Apple certificate.
+      # For a distributable .ipa, add APPLE_CERTIFICATE_BASE64, APPLE_CERTIFICATE_PASSWORD,
+      # APPLE_TEAM_ID and APPLE_PROVISIONING_PROFILE_BASE64 as secrets, import the certificate
+      # into a temporary keychain, then replace this step with:
+      #   npx tauri ios build --export-method app-store-connect
+      - name: Build for simulator
+        run: |
+          cd src-tauri/gen/apple
+          SCHEME=$(xcodebuild -list -project *.xcodeproj | awk '/Schemes:/{flag=1;next} flag && NF {print $1; exit}')
+          xcodebuild -project *.xcodeproj -scheme "$SCHEME" \
+            -sdk iphonesimulator -configuration release \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-build
+          path: src-tauri/gen/apple/build/**/*.app
+          if-no-files-found: warn
