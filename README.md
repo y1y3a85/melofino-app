@@ -88,8 +88,17 @@ The Android job signs release APKs with a keystore you store as repository secre
 4. Push to `main`. The workflow decodes the keystore, patches the generated Gradle project and
    builds a signed APK/AAB.
 
-Without these secrets the Android job still builds an unsigned debug APK, so the pipeline stays
-green while you set signing up.
+Without these secrets the workflow creates a signing key on the first run and keeps reusing it
+from the Actions cache, so later builds install over earlier ones. Add the secrets above before
+publishing to Google Play, and keep the keystore safe — every update must use the same key.
+
+## Installing the Android app
+
+1. Open the finished run under **Actions**, download the **android-apk** artifact and unzip it.
+2. Inside is `app-release.apk` — copy it to the phone and open it. Android asks once to allow
+   installing from this source; allow it.
+3. If it says **App not installed**, delete the earlier copy of the app first: Android cannot
+   replace an app signed with a different key.
 
 ## iOS
 

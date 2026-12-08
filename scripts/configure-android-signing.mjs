@@ -36,7 +36,7 @@ if (!source.includes("buildTypes {")) {
 
 source = source.replace("buildTypes {", signingConfigs + "\n    buildTypes {");
 
-// Tauri writes the release block as getByName("release") { ... }; a bare release { } is the fallback.
+// Tauri writes the release block as getByName("release") { … }; a bare release { … } is the fallback.
 const namedRelease = /getByName\(\s*"release"\s*\)\s*\{/;
 if (namedRelease.test(source)) {
   source = source.replace(namedRelease, (match) => match + releaseBlock);

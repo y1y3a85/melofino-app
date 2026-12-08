@@ -131,8 +131,15 @@ jobs:
       - name: Scaffold Android project
         run: npx tauri android init --ci
 
-      # Android refuses to install an unsigned APK, so the build is always signed:
-      # with your keystore when KEYSTORE_BASE64 is set, otherwise with a generated one.
+      # One signing key for every build. Without a stored key each run would sign with a
+      # brand-new one, and Android refuses to install a build signed with a different key
+      # than the copy already on the phone.
+      - name: Restore signing keystore
+        uses: actions/cache@v4
+        with:
+          path: android-release.keystore
+          key: android-keystore-${{ github.repository }}-v1
+
       - name: Prepare release signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -144,14 +151,16 @@ jobs:
           ALIAS="${KEY_ALIAS:-upload}"
           KEY_PASS="${KEY_PASSWORD:-$STORE_PASS}"
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$PWD/android-release.keystore"
+            echo "$KEYSTORE_BASE64" | base64 -d > android-release.keystore
             echo "Signing with the keystore from KEYSTORE_BASE64."
-          else
-            keytool -genkeypair -v -keystore "$PWD/android-release.keystore" \
+          elif [ ! -f android-release.keystore ]; then
+            keytool -genkeypair -v -keystore android-release.keystore \
               -storepass "$STORE_PASS" -keypass "$KEY_PASS" -alias "$ALIAS" \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=App, OU=Mobile, O=App, L=City, S=State, C=US"
-            echo "No KEYSTORE_BASE64 — generated a signing key so the APK installs."
+            echo "Created a signing key — it is cached and reused by later builds."
+          else
+            echo "Reusing the cached signing key."
           fi
           {
             echo "KEYSTORE_PATH=$PWD/android-release.keystore"
@@ -163,15 +172,27 @@ jobs:
       - name: Configure release signing
         run: node scripts/configure-android-signing.mjs
 
-      # Installable file: sideload it or share the APK directly.
       - name: Build APK
         run: npx tauri android build --apk
+
+      # An unsigned APK is rejected by the phone, so the build fails here instead of
+      # uploading a file that cannot be installed. Only the universal APK is kept: it
+      # installs on every phone, unlike the per-chip ones.
+      - name: Check the APK is signed
+        run: |
+          APK=$(ls src-tauri/gen/android/app/build/outputs/apk/*/release/*.apk | head -1)
+          UNIVERSAL=$(ls src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk 2>/dev/null | head -1)
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BUILD_TOOLS/apksigner" verify --print-certs "${UNIVERSAL:-$APK}"
+          mkdir -p dist/android
+          cp "${UNIVERSAL:-$APK}" dist/android/app-release.apk
+          ls -lh dist/android
 
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: src-tauri/gen/android/app/build/outputs/**/*.apk
-          if-no-files-found: warn
+          path: dist/android/app-release.apk
+          if-no-files-found: error
 
       # Release file: upload this bundle to Google Play.
       - name: Build Play Store bundle
