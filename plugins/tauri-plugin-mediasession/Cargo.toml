@@ -3,6 +3,8 @@ name = "tauri-plugin-mediasession"
 version = "0.1.0"
 description = "Rich Android media notification bridge for Tauri v2"
 edition = "2021"
+# tauri_plugin::Builder aborts unless links equals package.name.
+links = "tauri-plugin-mediasession"
 
 [lib]
 name = "tauri_plugin_mediasession"
