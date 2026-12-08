@@ -34,9 +34,16 @@ impl<R: Runtime> MediaSessionApi<R> for AndroidBridge<R> {
             .map_err(|error| error.to_string())
     }
 
-    fn set_playback_state(&self, state: String) -> Result<(), String> {
+    fn set_playback_state(&self, state: String, position: f64, duration: f64) -> Result<(), String> {
         self.handle
-            .run_mobile_plugin::<()>("setPlaybackState", serde_json::json!({ "state": state }))
+            .run_mobile_plugin::<()>(
+                "setPlaybackState",
+                serde_json::json!({
+                    "state": state,
+                    "position": position,
+                    "duration": duration,
+                }),
+            )
             .map_err(|error| error.to_string())
     }
 }

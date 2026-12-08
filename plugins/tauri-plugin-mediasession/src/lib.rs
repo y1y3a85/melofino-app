@@ -11,12 +11,14 @@ pub struct MetadataPayload {
     pub artist: String,
     pub album: String,
     pub artwork: String,
+    #[serde(default)]
+    pub duration: f64,
 }
 
 pub trait MediaSessionApi<R: Runtime>: Send + Sync {
     fn update_metadata(&self, payload: MetadataPayload) -> Result<(), String>;
     fn set_action_handler(&self, action: String, enabled: bool) -> Result<(), String>;
-    fn set_playback_state(&self, state: String) -> Result<(), String>;
+    fn set_playback_state(&self, state: String, position: f64, duration: f64) -> Result<(), String>;
 }
 
 pub struct MediaSession<R: Runtime>(pub Box<dyn MediaSessionApi<R>>);
@@ -44,8 +46,12 @@ async fn set_action_handler<R: Runtime>(
 async fn set_playback_state<R: Runtime>(
     app: tauri::AppHandle<R>,
     state: String,
+    position: f64,
+    duration: f64,
 ) -> Result<(), String> {
-    app.state::<MediaSession<R>>().0.set_playback_state(state)
+    app.state::<MediaSession<R>>()
+        .0
+        .set_playback_state(state, position, duration)
 }
 
 #[cfg(target_os = "android")]
@@ -60,7 +66,12 @@ impl<R: Runtime> MediaSessionApi<R> for NoopBridge {
     fn set_action_handler(&self, _action: String, _enabled: bool) -> Result<(), String> {
         Ok(())
     }
-    fn set_playback_state(&self, _state: String) -> Result<(), String> {
+    fn set_playback_state(
+        &self,
+        _state: String,
+        _position: f64,
+        _duration: f64,
+    ) -> Result<(), String> {
         Ok(())
     }
 }

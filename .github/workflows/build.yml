@@ -62,6 +62,9 @@ jobs:
       - name: Generate app icons
         run: node scripts/make-icons.mjs
 
+      - name: Prepare launch screen
+        run: node scripts/make-splash.mjs
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -125,11 +128,15 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Generate app icons
-        run: node scripts/make-icons.mjs
-
       - name: Scaffold Android project
         run: npx tauri android init --ci
+
+      # "tauri icon" writes the launcher icons straight into the generated Android project, so
+      # it has to run after that project exists — otherwise the app keeps Tauri's default icon.
+      - name: Apply Android icon and launch screen
+        run: |
+          node scripts/make-icons.mjs
+          node scripts/make-splash.mjs
 
       # One signing key for every build. Without a stored key each run would sign with a
       # brand-new one, and Android refuses to install a build signed with a different key
@@ -228,11 +235,13 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Generate app icons
-        run: node scripts/make-icons.mjs
-
       - name: Scaffold iOS project
         run: npx tauri ios init --ci
+
+      - name: Apply iOS icon and launch screen
+        run: |
+          node scripts/make-icons.mjs
+          node scripts/make-splash.mjs
 
       # Always built: proves the project compiles without an Apple certificate.
       # It has to go through the Tauri CLI — the Xcode "Build Rust Code" phase reads the

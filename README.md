@@ -24,21 +24,24 @@ Every file is uploaded as a workflow artifact: **Actions -> the run -> Artifacts
 | `plugins/tauri-plugin-mediasession` | Android bridge: MediaSessionCompat + MediaStyle notification |
 | `.github/workflows/build.yml` | Builds every platform on push to `main` |
 
-## Change the icon and splash
+## Change the icon, splash and colors
 
-Both live in `src-tauri/tauri.conf.json` and are plain, swappable values:
+The icon, splash image, accent color and background color come from the builder fields and are
+applied at build time — every push regenerates them, so you never edit them by hand:
 
-```json
-"bundle": {
-  "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.png"]
-}
-```
+| File | What it does |
+| --- | --- |
+| `scripts/make-icons.mjs` | Downloads your icon and runs `tauri icon` for every platform size |
+| `scripts/make-splash.mjs` | Embeds your splash image into the launch screen |
+| `src-tauri/scripts/splash-init.js` | The launch screen: background color, splash image, app name |
 
-1. Drop your `icon.png` (1024x1024) into `src-tauri/icons/`.
-2. Run `npx tauri icon src-tauri/icons/icon.png` to regenerate every platform size.
-3. Splash: replace `src-tauri/icons/splash.png` with your image.
-
-The splash is shown while the WebView boots, on the background color `#0b0f16`.
+1. Change the icon, splash or colors in the builder and push again.
+2. `tauri icon` writes the mobile launcher icons straight into the generated Android and iOS
+   projects, so it has to run after `tauri android init` / `tauri ios init` — the workflow does
+   that for you. Locally, run `node scripts/make-icons.mjs` after the init step.
+3. Your icon must be a square PNG of at least 1024x1024 — anything smaller is ignored and the
+   app falls back to a placeholder drawn from your accent color.
+4. The launch screen fills the window on `#0b0f16` until your site has loaded.
 
 ## Rich Android media notification
 
