@@ -21,6 +21,12 @@ const signingConfigs = `
             storePassword = System.getenv("KEYSTORE_PASSWORD")
             keyAlias = System.getenv("KEY_ALIAS")
             keyPassword = System.getenv("KEY_PASSWORD")
+            // All three schemes on purpose: v1 is what older phones and strict installers check,
+            // v2/v3 are what Android 7+ uses. Signing with every one means no device can reject
+            // the APK because it does not understand the signature.
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 `;
