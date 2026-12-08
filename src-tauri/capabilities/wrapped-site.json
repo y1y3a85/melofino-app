@@ -4,7 +4,7 @@
   "description": "Lets the wrapped site reach the media session bridge.",
   "windows": ["main"],
   "remote": {
-    "urls": ["https://melofino.com/*"]
+    "urls": ["https://melofino.com/*","http://melofino.com/*","https://www.melofino.com/*","http://www.melofino.com/*"]
   },
   "permissions": ["core:default", "mediasession:default"]
 }
