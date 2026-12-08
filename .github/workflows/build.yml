@@ -173,17 +173,13 @@ jobs:
         run: npx tauri ios init --ci
 
       # Unsigned simulator build: proves the project compiles without an Apple certificate.
+      # It has to go through the Tauri CLI: the Xcode "Build Rust Code" phase reads the options
+      # that `tauri ios build` writes, so calling xcodebuild directly fails.
       # For a distributable .ipa, add APPLE_CERTIFICATE_BASE64, APPLE_CERTIFICATE_PASSWORD,
-      # APPLE_TEAM_ID and APPLE_PROVISIONING_PROFILE_BASE64 as secrets, import the certificate
-      # into a temporary keychain, then replace this step with:
+      # APPLE_TEAM_ID and APPLE_PROVISIONING_PROFILE_BASE64 as secrets and build with
       #   npx tauri ios build --export-method app-store-connect
       - name: Build for simulator
-        run: |
-          cd src-tauri/gen/apple
-          SCHEME=$(xcodebuild -list -project *.xcodeproj | awk '/Schemes:/{flag=1;next} flag && NF {print $1; exit}')
-          xcodebuild -project *.xcodeproj -scheme "$SCHEME" \
-            -sdk iphonesimulator -configuration release \
-            CODE_SIGNING_ALLOWED=NO build
+        run: npx tauri ios build --target aarch64-sim
 
       - uses: actions/upload-artifact@v4
         with:
