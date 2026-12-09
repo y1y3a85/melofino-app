@@ -97,10 +97,16 @@ publishing to Google Play, and keep the keystore safe — every update must use 
 
 ## Installing the Android app
 
-1. Open the finished run under **Actions**, download the **android-apk** artifact and unzip it.
-2. Inside is `app-release.apk` — copy it to the phone and open it. Android asks once to allow
-   installing from this source; allow it.
-3. If it says **App not installed**, delete the earlier copy of the app first: Android cannot
+1. Open **Releases** and download `app-release.apk` (a release downloads as the APK itself; an
+   Actions artifact downloads as a zip that Android cannot open).
+2. Open the file on the phone. Android asks once to allow installing from this source — allow it.
+3. If Play Protect shows **App blocked for your protection**, tap **More details -> Install anyway**.
+   To stop the warning entirely: Play Store -> your profile -> **Play Protect** -> gear icon ->
+   turn off **Scan apps with Play Protect**. That is a phone-side setting — no APK can switch it off
+   from inside — and it only affects apps installed outside Google Play. If there is no "Install
+   anyway" button, turn Wi-Fi and mobile data off, then open the APK again: without a connection to
+   Google the check cannot complete and the install goes through.
+4. If it says **App not installed**, delete the earlier copy of the app first: Android cannot
    replace an app signed with a different key.
 
 ## iOS

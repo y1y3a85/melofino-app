@@ -8,7 +8,7 @@ import { deflateSync } from "node:zlib";
 import sharp from "sharp";
 
 const SIZE = 1024;
-const ICON_URL = "https://base44.app/api/apps/6b17a7f19f8dc7af5bf25f78/files/mp/public/6b17a7f19f8dc7af5bf25f78/952e3ab241cbfa3b82bea6c6beb2b94e_IMG_20261208_000918_381.png";
+const ICON_URL = "https://base44.app/api/apps/6b17a7f19f8dc7af5bf25f78/files/mp/public/6b17a7f19f8dc7af5bf25f78/9192263fb3d3565342145b5a91133569_IMG_20261208_000918_381.png";
 const ACCENT = "#d4af35";
 const BACKGROUND = "#0b0f16";
 
@@ -126,9 +126,23 @@ if (ICON_URL) {
 }
 
 if (bytes) {
-  // Android launchers mask the icon with a circle or a squircle, so a full-bleed logo loses its
-  // edges. The artwork is placed inside the safe area of a square canvas instead, on the app's
-  // background color, and that canvas is what every platform size is derived from.
+  // A logo with a transparent background (the way Edge or Spotify ship theirs) keeps it: the
+  // artwork sits on a transparent canvas, so the launcher's own background shows through the empty
+  // parts instead of being painted with the app color. A fully opaque image keeps the background
+  // fill, which is what makes a solid icon sit correctly inside a round mask.
+  // Android launchers also mask the icon with a circle or a squircle, so the artwork is placed
+  // inside the safe area of the square canvas either way.
+  let transparent = false;
+  try {
+    const info = await sharp(bytes).metadata();
+    if (info.hasAlpha) {
+      const stats = await sharp(bytes).stats();
+      if (stats.channels[3] && stats.channels[3].min < 250) transparent = true;
+    }
+  } catch (error) {
+    console.warn("Could not inspect the icon's transparency: " + error.message);
+  }
+
   try {
     const art = await sharp(bytes)
       .resize(Math.round(SIZE * 0.66), Math.round(SIZE * 0.66), {
@@ -142,7 +156,9 @@ if (bytes) {
         width: SIZE,
         height: SIZE,
         channels: 4,
-        background: { r: background[0], g: background[1], b: background[2], alpha: 1 },
+        background: transparent
+          ? { r: 0, g: 0, b: 0, alpha: 0 }
+          : { r: background[0], g: background[1], b: background[2], alpha: 1 },
       },
     })
       .composite([{ input: art, gravity: "center" }])
@@ -152,6 +168,7 @@ if (bytes) {
   } catch (error) {
     console.warn("Could not fit the icon into the safe area: " + error.message);
   }
+
 
   const source = "src-tauri/icons/icon-source." + format;
   writeFileSync(source, bytes);
